@@ -388,8 +388,44 @@ export function renderPatternToDataUrl(
   return canvas.toDataURL('image/png')
 }
 
+// ── page count helper ─────────────────────────────────────────────────────────
+// Returns how many pages will be needed for the given pattern + settings.
+export function calcPageCount(
+  pattern: FlatPattern,
+  paperName: string,
+  orientation: 'portrait' | 'landscape',
+  options: Pick<PrintOptions, 'scaleMode' | 'customScale'>,
+): { pages: number; cols: number; rows: number } {
+  if (options.scaleMode === 'fit') return { pages: 1, cols: 1, rows: 1 }
+
+  const [pw, ph] = PAPER_SIZES[paperName] ?? [210, 297]
+  const [paperW, paperH] = orientation === 'landscape' ? [ph, pw] : [pw, ph]
+  const MARGIN_MM = 12
+  const tileW = paperW - 2 * MARGIN_MM
+  const tileH = paperH - 2 * MARGIN_MM
+
+  const DPI = 150
+  const mmPerPx = 25.4 / DPI
+  let scaleMmPerMm: number   // how many mm of pattern fit per mm of paper
+  if (options.scaleMode === 'full') {
+    scaleMmPerMm = 1
+  } else {
+    scaleMmPerMm = options.customScale   // e.g. 0.2 = 1:5
+  }
+
+  const printedW = pattern.boundingBox.width  * scaleMmPerMm  // mm on paper
+  const printedH = pattern.boundingBox.height * scaleMmPerMm
+
+  const cols = Math.max(1, Math.ceil(printedW / tileW))
+  const rows = Math.max(1, Math.ceil(printedH / tileH))
+  return { pages: cols * rows, cols, rows }
+
+  void mmPerPx  // suppress unused warning
+}
+
 // ── tiled multi-page render ────────────────────────────────────────────────────
-// Returns array of data URLs, one per tile page (row-major order)
+// Returns array of data URLs, one per tile page (row-major order).
+// Works for scaleMode 'full', 'custom', and 'tiled'.
 export function renderPatternTiled(
   pattern: FlatPattern,
   paperName: string,
@@ -400,55 +436,74 @@ export function renderPatternTiled(
   const [paperW, paperH] = orientation === 'landscape' ? [ph, pw] : [pw, ph]
 
   const DPI = 150
-  const margin = 12 // mm
-  const tileW = paperW - 2 * margin  // printable area per page in mm
-  const tileH = paperH - 2 * margin
+  const MARGIN_MM = 12
+  const tileW = paperW - 2 * MARGIN_MM   // printable mm per page
+  const tileH = paperH - 2 * MARGIN_MM
+
+  const pxW   = Math.round((paperW / 25.4) * DPI)
+  const pxH   = Math.round((paperH / 25.4) * DPI)
+  const marginPx = Math.round((MARGIN_MM / 25.4) * DPI)
+
+  // px per mm of pattern at the chosen scale
+  const pxPerMm = options.scaleMode === 'custom'
+    ? (options.customScale * DPI) / 25.4
+    : DPI / 25.4   // 1:1
 
   const patW = pattern.boundingBox.width
   const patH = pattern.boundingBox.height
 
-  const cols = Math.ceil(patW / tileW)
-  const rows = Math.ceil(patH / tileH)
+  // How many mm of pattern fit in one tile
+  const tilePatW = tileW / (options.scaleMode === 'custom' ? options.customScale : 1)
+  const tilePatH = tileH / (options.scaleMode === 'custom' ? options.customScale : 1)
+
+  const cols = Math.max(1, Math.ceil(patW / tilePatW))
+  const rows = Math.max(1, Math.ceil(patH / tilePatH))
+  const totalPages = cols * rows
 
   const pages: string[] = []
+
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      const pxW = Math.round((paperW / 25.4) * DPI)
-      const pxH = Math.round((paperH / 25.4) * DPI)
-      const marginPx = Math.round((margin / 25.4) * DPI)
-      const scale = 25.4 / DPI   // 1:1 in pixels — actually inverted
-      const fullScale = 1 / scale  // px per mm at 1:1
-
       const canvas = document.createElement('canvas')
       canvas.width = pxW; canvas.height = pxH
       const ctx = canvas.getContext('2d')!
 
+      // White background + outer border
       ctx.fillStyle = '#fff'
       ctx.fillRect(0, 0, pxW, pxH)
-      ctx.strokeStyle = '#999'; ctx.lineWidth = 1
-      ctx.strokeRect(4, 4, pxW - 8, pxH - 8)
+      ctx.strokeStyle = '#888'; ctx.lineWidth = 1.5
+      ctx.strokeRect(3, 3, pxW - 6, pxH - 6)
 
-      // Crop offset for this tile
-      const cropX = col * tileW
-      const cropY = row * tileH
+      // Pattern origin offset for this tile (in pattern mm)
+      const originX = col * tilePatW
+      const originY = row * tilePatH
 
-      function cx(x: number) { return marginPx + (x - cropX) * fullScale }
-      function cy(y: number) { return marginPx + (patH - y - cropY) * fullScale }
+      // Map pattern coords → canvas px
+      function cx(x: number) { return marginPx + (x - originX) * pxPerMm }
+      function cy(y: number) { return marginPx + (patH - y - originY) * pxPerMm }
 
-      // clip to printable area
+      // Clip to printable area
       ctx.save()
+      ctx.beginPath()
       ctx.rect(marginPx, marginPx, pxW - 2 * marginPx, pxH - 2 * marginPx)
       ctx.clip()
 
-      // outline
+      // Pattern fill
+      ctx.beginPath()
+      ctx.moveTo(cx(pattern.outline[0].x), cy(pattern.outline[0].y))
+      for (const pt of pattern.outline.slice(1)) ctx.lineTo(cx(pt.x), cy(pt.y))
+      ctx.closePath()
+      ctx.fillStyle = 'rgba(200,220,255,0.18)'; ctx.fill()
+
+      // Pattern outline
       ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.setLineDash([])
       ctx.beginPath()
       ctx.moveTo(cx(pattern.outline[0].x), cy(pattern.outline[0].y))
       for (const pt of pattern.outline.slice(1)) ctx.lineTo(cx(pt.x), cy(pt.y))
       ctx.closePath()
-      ctx.fillStyle = 'rgba(200,220,255,0.2)'; ctx.fill()
       ctx.stroke()
 
+      // Fold lines
       if (options.showFoldLines) {
         ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 0.8; ctx.setLineDash([5, 3])
         for (const [a, b] of pattern.foldLines) {
@@ -457,11 +512,45 @@ export function renderPatternTiled(
         ctx.setLineDash([])
       }
 
+      // Seam line
+      if (options.showSeamLine && pattern.seamLine) {
+        const [a, b] = pattern.seamLine
+        ctx.strokeStyle = '#b45309'; ctx.lineWidth = 0.9; ctx.setLineDash([8, 4])
+        ctx.beginPath(); ctx.moveTo(cx(a.x), cy(a.y)); ctx.lineTo(cx(b.x), cy(b.y)); ctx.stroke()
+        ctx.setLineDash([])
+      }
+
       ctx.restore()
 
-      // Tile label
-      ctx.fillStyle = '#888'; ctx.font = '9px Arial'; ctx.textAlign = 'right'
-      ctx.fillText(`Page ${row * cols + col + 1} of ${rows * cols}  (${col + 1}/${cols}, ${row + 1}/${rows})`, pxW - 8, pxH - 6)
+      // ── Alignment / registration marks at all 4 corners ──────────────────
+      // These are small crosshairs that help align pages when taping together.
+      const MARK = 10
+      ctx.strokeStyle = '#555'; ctx.lineWidth = 0.5
+      const corners = [
+        [marginPx, marginPx],
+        [pxW - marginPx, marginPx],
+        [marginPx, pxH - marginPx],
+        [pxW - marginPx, pxH - marginPx],
+      ] as const
+      for (const [cx2, cy2] of corners) {
+        ctx.beginPath(); ctx.moveTo(cx2 - MARK, cy2); ctx.lineTo(cx2 + MARK, cy2); ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(cx2, cy2 - MARK); ctx.lineTo(cx2, cy2 + MARK); ctx.stroke()
+      }
+
+      // ── Page label (bottom-right) ─────────────────────────────────────────
+      const pageNum = row * cols + col + 1
+      const scaleLabel = options.scaleMode === 'custom'
+        ? `1:${Math.round(1 / options.customScale)}`
+        : '1:1'
+      ctx.fillStyle = '#666'; ctx.font = '8px Arial'; ctx.textAlign = 'right'
+      ctx.fillText(
+        `${options.shapeName}  ·  ${scaleLabel}  ·  Page ${pageNum} of ${totalPages}  (col ${col + 1}/${cols}, row ${row + 1}/${rows})`,
+        pxW - 6, pxH - 5
+      )
+
+      // ── Grid reference (top-left corner) ──────────────────────────────────
+      ctx.fillStyle = '#aaa'; ctx.font = '7px Arial'; ctx.textAlign = 'left'
+      ctx.fillText(`[${String.fromCharCode(65 + col)}${row + 1}]`, 6, 13)
 
       pages.push(canvas.toDataURL('image/png'))
     }

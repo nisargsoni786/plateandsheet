@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import type { FlatPattern, ShapeParams } from '../../types/shapes'
-import { renderPatternToDataUrl, renderPatternTiled, getPaperSizes, PAPER_SIZES } from '../../engine/printRenderer'
+import { renderPatternToDataUrl, renderPatternTiled, calcPageCount, getPaperSizes, PAPER_SIZES } from '../../engine/printRenderer'
 import type { PrintOptions } from '../../engine/printRenderer'
 
 interface Props {
@@ -54,25 +54,43 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pattern, paper, orientation, scaleMode, customScale, showFoldLines, showSeamLine, showDimensions, showGrid, showStamp, projectNumber, itemNumber])
 
+  // Calculate page count for current settings (used in badge + button label)
+  const pageInfo = calcPageCount(pattern, paper, orientation, { scaleMode, customScale })
+  const needsMultiPage = pageInfo.pages > 1
+
   function handlePrint() {
     if (!pattern.outline.length) return
     const opts = buildOptions()
 
-    // Resolve physical paper dimensions in mm (swap for landscape)
     const [pw, ph] = PAPER_SIZES[paper] ?? [210, 297]
     const [paperW, paperH] = orientation === 'landscape' ? [ph, pw] : [pw, ph]
 
-    // Key trick for true physical-size printing:
-    // Setting the <img> to exact CSS mm dimensions forces the browser to
-    // map canvas pixels → physical millimetres 1:1 when printing.
-    // Combined with @page margin:0 this gives accurate real-world measurements.
+    // Setting <img> to exact CSS mm dimensions forces browser to map canvas
+    // pixels → physical mm 1:1 at print time. Combined with @page margin:0
+    // this gives accurate real-world measurements.
     const pageStyle =
       `@page { size: ${paperW}mm ${paperH}mm; margin: 0; }` +
       `* { margin: 0; padding: 0; box-sizing: border-box; }` +
       `body { background: #fff; }` +
       `.page { width: ${paperW}mm; height: ${paperH}mm; overflow: hidden; }`
 
-    if (scaleMode === 'tiled') {
+    // Fit → single page render.
+    // Full / Custom / Tiled → always tiled so overflow automatically
+    //   produces extra pages instead of clipping.
+    if (scaleMode === 'fit') {
+      const url = renderPatternToDataUrl(pattern, paper, orientation, opts)
+      const win = window.open('', '_blank')
+      if (!win) return
+      win.document.write(
+        `<html><head><title>Print — ${shapeName}</title><style>${pageStyle}</style></head>` +
+        `<body><div class="page">` +
+        `<img src="${url}" style="width:${paperW}mm;height:${paperH}mm;display:block" />` +
+        `</div></body></html>`
+      )
+      win.document.close(); win.focus()
+      setTimeout(() => win.print(), 500)
+    } else {
+      // full / custom / tiled — all go through tiled renderer
       const pages = renderPatternTiled(pattern, paper, orientation, opts)
       const win = window.open('', '_blank')
       if (!win) return
@@ -84,22 +102,8 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
         `<html><head><title>Print — ${shapeName}</title><style>${pageStyle}</style></head>` +
         `<body>${imgs}</body></html>`
       )
-      win.document.close()
-      win.focus()
+      win.document.close(); win.focus()
       setTimeout(() => win.print(), 600)
-    } else {
-      const url = renderPatternToDataUrl(pattern, paper, orientation, opts)
-      const win = window.open('', '_blank')
-      if (!win) return
-      win.document.write(
-        `<html><head><title>Print — ${shapeName}</title><style>${pageStyle}</style></head>` +
-        `<body><div class="page">` +
-        `<img src="${url}" style="width:${paperW}mm;height:${paperH}mm;display:block" />` +
-        `</div></body></html>`
-      )
-      win.document.close()
-      win.focus()
-      setTimeout(() => win.print(), 500)
     }
   }
 
@@ -139,15 +143,15 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
             )}
             <div className="absolute bottom-2 left-0 right-0 flex flex-col items-center gap-1 pointer-events-none">
               {scaleMode !== 'fit' && (
-                <span className="bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[10px] px-2 py-0.5 rounded-full">
-                  Preview shown at fit-to-page — print output will be{' '}
-                  {scaleMode === 'full' ? '1:1 actual size' :
-                   scaleMode === 'tiled' ? 'full scale across multiple pages' :
-                   `1:${Math.round(1 / customScale)} custom scale`}
+                <span className={`text-[10px] px-2 py-0.5 rounded-full border ${needsMultiPage ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' : 'bg-green-500/20 border-green-500/40 text-green-400'}`}>
+                  {needsMultiPage
+                    ? `⚠ Pattern spans ${pageInfo.pages} pages (${pageInfo.cols} col × ${pageInfo.rows} row) — tape together for full template`
+                    : `✓ Fits on 1 page at ${scaleMode === 'full' ? '1:1' : `1:${Math.round(1 / customScale)}`}`
+                  }
                 </span>
               )}
               <span className="text-[10px] text-text-muted">
-                Live preview · {paper} {orientation}
+                Preview at fit-to-page · actual print: {scaleMode === 'fit' ? 'fit' : scaleMode === 'full' ? '1:1' : scaleMode === 'tiled' ? '1:1 tiled' : `1:${Math.round(1 / customScale)}`} · {paper} {orientation}
               </span>
             </div>
           </div>
@@ -289,7 +293,10 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
               disabled={!pattern.outline.length}
               className="w-full py-2 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
             >
-              {scaleMode === 'tiled' ? '🖨 Print (Multi-page)' : '🖨 Open Print Preview'}
+              {needsMultiPage
+                ? `🖨 Print (${pageInfo.pages} pages)`
+                : '🖨 Open Print Preview'
+              }
             </button>
             <button
               onClick={onClose}
