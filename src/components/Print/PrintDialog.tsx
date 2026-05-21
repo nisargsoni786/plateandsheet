@@ -42,10 +42,14 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
     params: params as unknown as Record<string, unknown>,
   })
 
-  // Regenerate preview whenever any option changes
+  // Regenerate preview whenever any option changes.
+  // The preview ALWAYS renders at "fit" scale so the full pattern is visible —
+  // 1:1 / custom / tiled would overflow the canvas and appear blank otherwise.
+  // The actual print output respects the chosen scaleMode.
   useEffect(() => {
     if (!pattern.outline.length) return
-    const url = renderPatternToDataUrl(pattern, paper, orientation, buildOptions())
+    const previewOpts: PrintOptions = { ...buildOptions(), scaleMode: 'fit' }
+    const url = renderPatternToDataUrl(pattern, paper, orientation, previewOpts)
     setPreviewUrl(url)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pattern, paper, orientation, scaleMode, customScale, showFoldLines, showSeamLine, showDimensions, showGrid, showStamp, projectNumber, itemNumber])
@@ -133,9 +137,19 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
             ) : (
               <div className="text-text-muted text-sm">No preview available</div>
             )}
-            <span className="absolute bottom-2 left-0 right-0 text-center text-[10px] text-text-muted pointer-events-none">
-              Live preview — updates as you change options
-            </span>
+            <div className="absolute bottom-2 left-0 right-0 flex flex-col items-center gap-1 pointer-events-none">
+              {scaleMode !== 'fit' && (
+                <span className="bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[10px] px-2 py-0.5 rounded-full">
+                  Preview shown at fit-to-page — print output will be{' '}
+                  {scaleMode === 'full' ? '1:1 actual size' :
+                   scaleMode === 'tiled' ? 'full scale across multiple pages' :
+                   `1:${Math.round(1 / customScale)} custom scale`}
+                </span>
+              )}
+              <span className="text-[10px] text-text-muted">
+                Live preview · {paper} {orientation}
+              </span>
+            </div>
           </div>
         </div>
 
