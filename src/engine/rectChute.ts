@@ -224,7 +224,7 @@ export function rectToConeFlatPattern(p: RectToConeParams): FlatPattern {
 
     // Top arc for this face: CIRCLE_STEPS+1 points from arcStarts[f] to arcStarts[(f+1)%4]
     const arcStart = arcStarts[f]
-    const arcEnd = arcStarts[(f + 1) % 4] + (f === 1 ? TAU / 4 : 0)
+    const _arcEnd = arcStarts[(f + 1) % 4] + (f === 1 ? TAU / 4 : 0)
     // Simpler: just compute angle span
     // Each face covers 90° of the circle
     const topArcPts: Point3D[] = Array.from({ length: CIRCLE_STEPS + 1 }, (_, i) => {

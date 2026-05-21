@@ -76,7 +76,7 @@ export function polygonToRoundFlatPattern(p: PolygonToRoundParams): FlatPattern 
 
   // Top circle arc ranges: face i covers angles from i/sides to (i+1)/sides of full circle
   // The top circle has `sides * ARC_STEPS` points total
-  const topTotalPts = p.sides * ARC_STEPS
+  const _topTotalPts = p.sides * ARC_STEPS
 
   const botRow: Point2D[] = []
   const topRowAll: Point2D[] = []

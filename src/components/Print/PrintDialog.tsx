@@ -28,7 +28,7 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
         showGrid,
         showStamp,
         shapeName,
-        params: params as Record<string, unknown>,
+        params: params as unknown as Record<string, unknown>,
       },
     )
     const win = window.open('', '_blank')

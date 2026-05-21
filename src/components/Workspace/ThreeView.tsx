@@ -87,7 +87,7 @@ const ThreeView = forwardRef<ThreeViewHandle, Props>(function ThreeView({ model 
     }
 
     function resize() {
-      const w = el.clientWidth, h = el.clientHeight
+      const w = el!.clientWidth, h = el!.clientHeight
       renderer.setSize(w, h)
       camera.aspect = w / h
       camera.updateProjectionMatrix()

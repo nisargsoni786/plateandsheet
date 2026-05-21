@@ -192,8 +192,8 @@ function ovalCrossSectionAt(
   // Cross-section is perpendicular to the bend tangent
   // Tangent direction: (sin(bendAngleSoFar), 0, cos(bendAngleSoFar))
   // Normal to tangent in XZ plane: (cos(bendAngleSoFar), 0, -sin(bendAngleSoFar))
-  const tx = Math.sin(bendAngleSoFar)
-  const tz = Math.cos(bendAngleSoFar)
+  const _tx = Math.sin(bendAngleSoFar)
+  const _tz = Math.cos(bendAngleSoFar)
   const nx = Math.cos(bendAngleSoFar)
   const nz = -Math.sin(bendAngleSoFar)
 

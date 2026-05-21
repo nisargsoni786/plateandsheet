@@ -19,7 +19,7 @@ export function elbowFlatPattern(p: ElbowParams): FlatPattern {
     for (let i = 0; i <= CIRC_STEPS; i++) {
       const theta = (i / CIRC_STEPS) * TAU
       const topCut = maxH * Math.cos(theta)
-      const bottomCut = -maxH * Math.cos(theta)
+      const _bottomCut = -maxH * Math.cos(theta)
       const midH = R * 2 // segment mid height (simplified)
       outline.push({ x: xOffset + i * segWidth, y: midH + topCut })
     }
@@ -49,8 +49,8 @@ export function elbowWireframe(p: ElbowParams): WireframeModel {
     const cx = bendRadius * Math.sin(theta)
     const cz = bendRadius * (1 - Math.cos(theta))
     // Local axes for the cross-section circle
-    const tx = Math.cos(theta)  // tangent x
-    const tz = Math.sin(theta)  // tangent z
+    const _tx = Math.cos(theta)  // tangent x
+    const _tz = Math.sin(theta)  // tangent z
 
     // Circle in the plane perpendicular to tangent
     const prevRing: Point3D[] = []
