@@ -123,48 +123,61 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
     { id: 'tiled',  label: 'Tiled',  title: 'Full scale across multiple pages (tape together)' },
   ]
 
+  // Derive paper dims for footer label
+  const [_pw, _ph] = PAPER_SIZES[paper] ?? [210, 297]
+  const [paperDisplayW, paperDisplayH] = orientation === 'landscape' ? [_ph, _pw] : [_pw, _ph]
+
   return (
     <div
       className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4"
       onClick={e => e.target === e.currentTarget && onClose()}
     >
-      <div className="bg-surface-1 border border-border rounded-2xl shadow-2xl flex overflow-hidden max-w-4xl w-full max-h-[90vh]">
+      {/* Dialog: side-by-side on wide screens, stacked on narrow */}
+      <div className="bg-surface-1 border border-border rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col md:flex-row overflow-hidden">
 
         {/* ── Left: live preview ───────────────────────────────────────────── */}
-        <div className="flex-1 bg-surface-2 flex items-center justify-center p-4 min-w-0">
-          <div className="relative w-full h-full flex items-center justify-center">
+        <div className="flex-1 min-w-[280px] bg-surface-2 flex flex-col overflow-hidden">
+          {/* Preview image — fills available space */}
+          <div className="flex-1 flex items-center justify-center p-5 min-h-[220px]">
             {previewUrl ? (
               <img
                 ref={previewRef}
                 src={previewUrl}
                 alt="Print preview"
-                className="max-w-full max-h-[75vh] object-contain shadow-lg border border-border/30 rounded"
+                className="max-w-full max-h-full object-contain shadow-xl border border-border/40 rounded"
               />
             ) : (
-              <div className="text-text-muted text-sm">No preview available</div>
+              <div className="text-text-muted text-sm">No preview</div>
             )}
-            <div className="absolute bottom-2 left-0 right-0 flex flex-col items-center gap-1 pointer-events-none">
-              {scaleMode !== 'fit' && (
-                <span className={`text-[10px] px-2 py-0.5 rounded-full border ${needsMultiPage ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' : 'bg-green-500/20 border-green-500/40 text-green-400'}`}>
-                  {needsMultiPage
-                    ? `⚠ Pattern spans ${pageInfo.pages} pages (${pageInfo.cols} col × ${pageInfo.rows} row) — tape together for full template`
-                    : `✓ Fits on 1 page at ${scaleMode === 'full' ? '1:1' : `1:${Math.round(1 / customScale)}`}`
-                  }
-                </span>
-              )}
-              <span className="text-[10px] text-text-muted">
-                {paper} {orientation} · {(() => {
-                  const [pw, ph] = PAPER_SIZES[paper] ?? [210, 297]
-                  const [W, H] = orientation === 'landscape' ? [ph, pw] : [pw, ph]
-                  return `${W}×${H}mm`
-                })()} · fit scale {fitRatioLabel} · print: {scaleMode === 'fit' ? `fit (${fitRatioLabel})` : scaleMode === 'full' ? '1:1' : scaleMode === 'tiled' ? '1:1 tiled' : `1:${Math.round(1 / customScale)}`}
-              </span>
-            </div>
+          </div>
+
+          {/* Info bar — always at bottom of preview panel, never overlaps image */}
+          <div className="flex-shrink-0 px-4 pb-3 flex flex-col gap-1">
+            {scaleMode !== 'fit' && (
+              <div className={`text-[10px] px-3 py-1.5 rounded-lg border text-center leading-snug ${
+                needsMultiPage
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-400'
+                  : 'bg-green-500/15 border-green-500/40 text-green-400'
+              }`}>
+                {needsMultiPage
+                  ? `⚠ Pattern spans ${pageInfo.pages} pages (${pageInfo.cols} col × ${pageInfo.rows} row) — print all and tape together`
+                  : `✓ Fits on 1 page at ${scaleMode === 'full' ? '1:1' : `1:${Math.round(1 / customScale)}`}`
+                }
+              </div>
+            )}
+            <p className="text-[10px] text-text-muted text-center">
+              Preview at fit · {paper} {paperDisplayW}×{paperDisplayH}mm · fit&nbsp;{fitRatioLabel} · print:&nbsp;{
+                scaleMode === 'fit' ? fitRatioLabel :
+                scaleMode === 'full' ? '1:1' :
+                scaleMode === 'tiled' ? '1:1 tiled' :
+                `1:${Math.round(1 / customScale)}`
+              }
+            </p>
           </div>
         </div>
 
         {/* ── Right: controls ──────────────────────────────────────────────── */}
-        <div className="w-72 flex-shrink-0 flex flex-col border-l border-border overflow-y-auto">
+        <div className="w-full md:w-80 flex-shrink-0 flex flex-col border-t md:border-t-0 md:border-l border-border overflow-y-auto">
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-4 border-b border-border">
             <h2 className="text-sm font-semibold text-text-primary">Print / Export</h2>
