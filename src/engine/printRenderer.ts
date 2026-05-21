@@ -388,6 +388,26 @@ export function renderPatternToDataUrl(
   return canvas.toDataURL('image/png')
 }
 
+// ── fit scale helper ──────────────────────────────────────────────────────────
+// Returns the scale ratio (< 1 means shrunk) when fitting pattern to paper.
+// e.g. 0.12 → "1:8.3"
+export function calcFitScale(
+  pattern: FlatPattern,
+  paperName: string,
+  orientation: 'portrait' | 'landscape',
+  showStamp: boolean,
+): number {
+  const [pw, ph] = PAPER_SIZES[paperName] ?? [210, 297]
+  const [paperW, paperH] = orientation === 'landscape' ? [ph, pw] : [pw, ph]
+  const margin = paperW * 0.05
+  const stampH = showStamp ? paperH * 0.1 : 0
+  const availW = paperW - 2 * margin
+  const availH = paperH - 2 * margin - stampH
+  const patW = pattern.boundingBox.width  || 1
+  const patH = pattern.boundingBox.height || 1
+  return Math.min(availW / patW, availH / patH)
+}
+
 // ── page count helper ─────────────────────────────────────────────────────────
 // Returns how many pages will be needed for the given pattern + settings.
 export function calcPageCount(
@@ -458,12 +478,27 @@ export function renderPatternTiled(
 
   const cols = Math.max(1, Math.ceil(patW / tilePatW))
   const rows = Math.max(1, Math.ceil(patH / tilePatH))
-  const totalPages = cols * rows
+
+  // Pre-count only non-empty tiles for accurate "Page N of M" labels
+  const nonEmptyTiles: { row: number; col: number }[] = []
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const originX = col * tilePatW
+      const originY = row * tilePatH
+      // Tile covers [originX, originX+tilePatW] × [originY, originY+tilePatH]
+      // Pattern covers [0, patW] × [0, patH]
+      // Skip tile if it doesn't overlap the pattern bounding box at all
+      const overlapX = originX < patW && (originX + tilePatW) > 0
+      const overlapY = originY < patH && (originY + tilePatH) > 0
+      if (overlapX && overlapY) nonEmptyTiles.push({ row, col })
+    }
+  }
+  const totalPages = nonEmptyTiles.length
 
   const pages: string[] = []
 
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
+  for (const { row, col } of nonEmptyTiles) {
+    {
       const canvas = document.createElement('canvas')
       canvas.width = pxW; canvas.height = pxH
       const ctx = canvas.getContext('2d')!
@@ -538,13 +573,13 @@ export function renderPatternTiled(
       }
 
       // ── Page label (bottom-right) ─────────────────────────────────────────
-      const pageNum = row * cols + col + 1
+      const pageNum = pages.length + 1   // sequential across non-empty tiles only
       const scaleLabel = options.scaleMode === 'custom'
         ? `1:${Math.round(1 / options.customScale)}`
         : '1:1'
       ctx.fillStyle = '#666'; ctx.font = '8px Arial'; ctx.textAlign = 'right'
       ctx.fillText(
-        `${options.shapeName}  ·  ${scaleLabel}  ·  Page ${pageNum} of ${totalPages}  (col ${col + 1}/${cols}, row ${row + 1}/${rows})`,
+        `${options.shapeName}  ·  ${scaleLabel}  ·  Page ${pageNum} of ${totalPages}  [${String.fromCharCode(65 + col)}${row + 1}]`,
         pxW - 6, pxH - 5
       )
 

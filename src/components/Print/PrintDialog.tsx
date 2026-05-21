@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import type { FlatPattern, ShapeParams } from '../../types/shapes'
-import { renderPatternToDataUrl, renderPatternTiled, calcPageCount, getPaperSizes, PAPER_SIZES } from '../../engine/printRenderer'
+import { renderPatternToDataUrl, renderPatternTiled, calcPageCount, calcFitScale, getPaperSizes, PAPER_SIZES } from '../../engine/printRenderer'
 import type { PrintOptions } from '../../engine/printRenderer'
 
 interface Props {
@@ -57,6 +57,8 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
   // Calculate page count for current settings (used in badge + button label)
   const pageInfo = calcPageCount(pattern, paper, orientation, { scaleMode, customScale })
   const needsMultiPage = pageInfo.pages > 1
+  const fitScale = calcFitScale(pattern, paper, orientation, showStamp)
+  const fitRatioLabel = fitScale >= 0.99 ? '1:1' : `1:${(1 / fitScale).toFixed(1)}`
 
   function handlePrint() {
     if (!pattern.outline.length) return
@@ -151,7 +153,11 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
                 </span>
               )}
               <span className="text-[10px] text-text-muted">
-                Preview at fit-to-page · actual print: {scaleMode === 'fit' ? 'fit' : scaleMode === 'full' ? '1:1' : scaleMode === 'tiled' ? '1:1 tiled' : `1:${Math.round(1 / customScale)}`} · {paper} {orientation}
+                {paper} {orientation} · {(() => {
+                  const [pw, ph] = PAPER_SIZES[paper] ?? [210, 297]
+                  const [W, H] = orientation === 'landscape' ? [ph, pw] : [pw, ph]
+                  return `${W}×${H}mm`
+                })()} · fit scale {fitRatioLabel} · print: {scaleMode === 'fit' ? `fit (${fitRatioLabel})` : scaleMode === 'full' ? '1:1' : scaleMode === 'tiled' ? '1:1 tiled' : `1:${Math.round(1 / customScale)}`}
               </span>
             </div>
           </div>
