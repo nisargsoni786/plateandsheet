@@ -123,32 +123,40 @@ export function renderPatternToDataUrl(
   const availW = pxW - 2 * margin
   const availH = pxH - 2 * margin - STAMP_H
 
-  // ── compute scale ───────────────────────────────────────────────────────────
-  const patW = pattern.boundingBox.width  || 1
-  const patH = pattern.boundingBox.height || 1
+  // ── normalise coordinate bounds from actual outline points ──────────────────
+  // (pattern.boundingBox gives w/h but not the origin offset — outline points
+  //  may start at e.g. x=120 not x=0, causing the pattern to draw off-canvas)
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const pt of pattern.outline) {
+    if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x
+    if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y
+  }
+  const patW = (maxX - minX) || 1
+  const patH = (maxY - minY) || 1
 
+  // ── compute scale ───────────────────────────────────────────────────────────
   let scale: number
   const mmPerPx = 25.4 / DPI
 
   if (options.scaleMode === 'full') {
-    scale = 1 / mmPerPx  // 1 mm = 1 mm on paper
+    scale = 1 / mmPerPx  // 1 mm of pattern = 1 mm on paper
   } else if (options.scaleMode === 'custom') {
     scale = options.customScale / mmPerPx
   } else {
-    // fit
+    // fit — scale pattern to fill available area
     scale = Math.min(availW / patW, availH / patH)
   }
 
-  // Clamp for 'tiled' too (each tile uses fit, multi-page would need separate logic)
   const drawW = patW * scale
   const drawH = patH * scale
 
-  // Center pattern in available area
-  const offX = margin + (availW - Math.min(drawW, availW)) / 2
-  const offY = margin + (availH - Math.min(drawH, availH)) / 2
+  // Centre pattern in the available area
+  const offX = margin + (availW - drawW) / 2
+  const offY = margin + (availH - drawH) / 2
 
-  function cx(x: number) { return offX + x * scale }
-  function cy(y: number) { return offY + (patH - y) * scale }   // flip Y
+  // Coordinate transforms: pattern mm → canvas px, with Y-flip (canvas Y↓, pattern Y↑)
+  function cx(x: number) { return offX + (x - minX) * scale }
+  function cy(y: number) { return offY + (maxY - y) * scale }
 
   // ── grid ────────────────────────────────────────────────────────────────────
   if (options.showGrid) {
@@ -403,8 +411,13 @@ export function calcFitScale(
   const stampH = showStamp ? paperH * 0.1 : 0
   const availW = paperW - 2 * margin
   const availH = paperH - 2 * margin - stampH
-  const patW = pattern.boundingBox.width  || 1
-  const patH = pattern.boundingBox.height || 1
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const pt of pattern.outline) {
+    if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x
+    if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y
+  }
+  const patW = (maxX - minX) || 1
+  const patH = (maxY - minY) || 1
   return Math.min(availW / patW, availH / patH)
 }
 
@@ -469,8 +482,14 @@ export function renderPatternTiled(
     ? (options.customScale * DPI) / 25.4
     : DPI / 25.4   // 1:1
 
-  const patW = pattern.boundingBox.width
-  const patH = pattern.boundingBox.height
+  // Normalise to actual outline bounds (same fix as renderPatternToDataUrl)
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const pt of pattern.outline) {
+    if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x
+    if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y
+  }
+  const patW = (maxX - minX) || 1
+  const patH = (maxY - minY) || 1
 
   // How many mm of pattern fit in one tile
   const tilePatW = tileW / (options.scaleMode === 'custom' ? options.customScale : 1)
@@ -485,9 +504,6 @@ export function renderPatternTiled(
     for (let col = 0; col < cols; col++) {
       const originX = col * tilePatW
       const originY = row * tilePatH
-      // Tile covers [originX, originX+tilePatW] × [originY, originY+tilePatH]
-      // Pattern covers [0, patW] × [0, patH]
-      // Skip tile if it doesn't overlap the pattern bounding box at all
       const overlapX = originX < patW && (originX + tilePatW) > 0
       const overlapY = originY < patH && (originY + tilePatH) > 0
       if (overlapX && overlapY) nonEmptyTiles.push({ row, col })
@@ -513,9 +529,9 @@ export function renderPatternTiled(
       const originX = col * tilePatW
       const originY = row * tilePatH
 
-      // Map pattern coords → canvas px
-      function cx(x: number) { return marginPx + (x - originX) * pxPerMm }
-      function cy(y: number) { return marginPx + (patH - y - originY) * pxPerMm }
+      // Map pattern coords → canvas px (normalised to minX/maxY, Y-flipped)
+      function cx(x: number) { return marginPx + ((x - minX) - originX) * pxPerMm }
+      function cy(y: number) { return marginPx + ((maxY - y) - originY) * pxPerMm }
 
       // Clip to printable area
       ctx.save()
