@@ -44,12 +44,12 @@ export default function PropertiesPanel({ shape, params, pattern, activeTab, onT
   const [lapSide, setLapSide] = useState<'left' | 'right' | 'split'>('left')
   const [flangeWidth, setFlangeWidth] = useState(15)
 
-  const allEntries = Object.entries(params as Record<string, unknown>)
+  const allEntries = Object.entries(params as unknown as Record<string, unknown>)
   const tabEntries = allEntries.filter(([k]) => k !== 'shapeType' && classifyParam(k) === activeTab)
   const stats = computePatternStats(pattern)
 
   const material = DEFAULT_MATERIALS.find(m => m.id === materialId) ?? DEFAULT_MATERIALS[0]
-  const thickness = ((params as Record<string, unknown>).thickness as number) ?? 1
+  const thickness = ((params as unknown as Record<string, unknown>).thickness as number) ?? 1
   const massKg = stats ? (stats.area * thickness * material.density) / 1e9 : null
   const costUsd = massKg !== null && material.pricePerKg > 0 ? massKg * material.pricePerKg : null
 

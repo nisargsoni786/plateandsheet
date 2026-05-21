@@ -107,7 +107,7 @@ function linearDim(
   // DXF R12 TEXT entity used as a simple stand-in for dimension labels
   // (full DIMENSION entity requires R13+ properly)
   const mx = (x1 + x2) / 2
-  const my = (y1 + y2) / 2
+  const _my = (y1 + y2) / 2
   const dist = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)
   const textStr = label || fmt(dist)
 
@@ -134,7 +134,7 @@ function linearDim(
 }
 
 function entitiesSection(pattern: FlatPattern, shapeName: string): string {
-  const { outline, foldLines, seamLine, boundingBox } = pattern
+  const { outline, foldLines, seamLine } = pattern
 
   let entities = ''
 

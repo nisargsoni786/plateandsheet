@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
-import type { ShapeDefinition, ShapeParams, AppState } from './types/shapes'
+import type { ShapeDefinition, AppState } from './types/shapes'
 import { computeFlatPattern, computeWireframe } from './engine'
 import { downloadDXF } from './engine/dxf'
 import ShapePicker from './components/ShapePicker/ShapePicker'
