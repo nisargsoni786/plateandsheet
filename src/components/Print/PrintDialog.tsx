@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import type { FlatPattern, ShapeParams } from '../../types/shapes'
-import { renderPatternToDataUrl, renderPatternTiled, getPaperSizes } from '../../engine/printRenderer'
+import { renderPatternToDataUrl, renderPatternTiled, getPaperSizes, PAPER_SIZES } from '../../engine/printRenderer'
 import type { PrintOptions } from '../../engine/printRenderer'
 
 interface Props {
@@ -54,17 +54,30 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
     if (!pattern.outline.length) return
     const opts = buildOptions()
 
+    // Resolve physical paper dimensions in mm (swap for landscape)
+    const [pw, ph] = PAPER_SIZES[paper] ?? [210, 297]
+    const [paperW, paperH] = orientation === 'landscape' ? [ph, pw] : [pw, ph]
+
+    // Key trick for true physical-size printing:
+    // Setting the <img> to exact CSS mm dimensions forces the browser to
+    // map canvas pixels → physical millimetres 1:1 when printing.
+    // Combined with @page margin:0 this gives accurate real-world measurements.
+    const pageStyle =
+      `@page { size: ${paperW}mm ${paperH}mm; margin: 0; }` +
+      `* { margin: 0; padding: 0; box-sizing: border-box; }` +
+      `body { background: #fff; }` +
+      `.page { width: ${paperW}mm; height: ${paperH}mm; overflow: hidden; }`
+
     if (scaleMode === 'tiled') {
       const pages = renderPatternTiled(pattern, paper, orientation, opts)
       const win = window.open('', '_blank')
       if (!win) return
       const imgs = pages.map((url, i) =>
-        `<div style="page-break-after:${i < pages.length - 1 ? 'always' : 'avoid'};text-align:center">` +
-        `<img src="${url}" style="max-width:100%;height:auto" /></div>`
+        `<div class="page" style="page-break-after:${i < pages.length - 1 ? 'always' : 'avoid'}">` +
+        `<img src="${url}" style="width:${paperW}mm;height:${paperH}mm;display:block" /></div>`
       ).join('')
       win.document.write(
-        `<html><head><title>Print — ${shapeName}</title>` +
-        `<style>*{margin:0;padding:0;box-sizing:border-box}body{background:#fff}@media print{@page{margin:0}}</style></head>` +
+        `<html><head><title>Print — ${shapeName}</title><style>${pageStyle}</style></head>` +
         `<body>${imgs}</body></html>`
       )
       win.document.close()
@@ -75,10 +88,10 @@ export default function PrintDialog({ pattern, shapeName, params, onClose }: Pro
       const win = window.open('', '_blank')
       if (!win) return
       win.document.write(
-        `<html><head><title>Print — ${shapeName}</title>` +
-        `<style>*{margin:0;padding:0}body{background:#fff}img{width:100%;height:auto;display:block}` +
-        `@media print{@page{margin:0;size:${paper} ${orientation}}}</style></head>` +
-        `<body><img src="${url}" /></body></html>`
+        `<html><head><title>Print — ${shapeName}</title><style>${pageStyle}</style></head>` +
+        `<body><div class="page">` +
+        `<img src="${url}" style="width:${paperW}mm;height:${paperH}mm;display:block" />` +
+        `</div></body></html>`
       )
       win.document.close()
       win.focus()
